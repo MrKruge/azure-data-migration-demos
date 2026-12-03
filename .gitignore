@@ -1,0 +1,9 @@
+config.local.ps1
+azcopy.exe
+*.log
+azmig-stage/
+azcopy/results/
+azcopy/demo_file_*.txt
+azcopy/new_file.txt
+.DS_Store
+~$*
