@@ -7,7 +7,7 @@ az group create --name $RgA --location $Location --tags $Tags.Split(' ') | Out-N
 
 # SQL auth stays enabled on purpose: cross-tenant geo-replication needs it.
 az sql server create --name $SqlA --resource-group $RgA --location $Location `
-  --admin-user $SqlAdmin --admin-password (Get-Plain $global:SqlAdminPassword) `
+  --admin-user $SqlAdmin --admin-password (Get-SqlAdminPassword) `
   --minimal-tls-version 1.2 | Out-Null
 Update-DemoFirewall
 

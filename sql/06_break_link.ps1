@@ -14,7 +14,7 @@ if ($Target -eq "sub") {
     $left = Get-Links $SubB $RgB $SqlB | Where-Object partnerServer -eq $SqlA
 } else {
     # Cross tenant: T-SQL in the CURRENT primary's master, naming the other server as the secondary.
-    if (-not (az sql db list --subscription $SubC --resource-group $RgC --server $SqlC --query "[?name=='$Db'].name" -o tsv 2>$null)) {
+    if (-not (Test-DemoDb $SubC $RgC $SqlC)) {
         Write-Host "No $Db on $SqlC. Nothing to do."; return
     }
     $roleC = (Invoke-DemoSql $SqlC $Db "SELECT TOP 1 role_desc FROM sys.dm_geo_replication_link_status").role_desc
@@ -30,7 +30,7 @@ if ($left) { throw "Link still present. Check: az sql db replica list-links" }
 # A geo-secondary is created with the default 60 min auto-pause and keeps it after the link breaks.
 # Bring every demo DB back to the 15 min in config so nothing idles at full price.
 foreach ($t in @(@{Sub = $SubA; Rg = $RgA; Srv = $SqlA }, @{Sub = $SubB; Rg = $RgB; Srv = $SqlB }, @{Sub = $SubC; Rg = $RgC; Srv = $SqlC })) {
-    if (az sql db list --subscription $t.Sub --resource-group $t.Rg --server $t.Srv --query "[?name=='$Db'].name" -o tsv 2>$null) {
+    if (Test-DemoDb $t.Sub $t.Rg $t.Srv) {
         az sql db update --subscription $t.Sub --resource-group $t.Rg --server $t.Srv --name $Db --auto-pause-delay 15 | Out-Null
     }
 }

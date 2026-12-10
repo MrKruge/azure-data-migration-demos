@@ -22,4 +22,4 @@ az storage account create `
 az storage container-rm create --storage-account $srcAcct --resource-group $rg --name $srcContainer | Out-Null
 az storage container-rm create --storage-account $dstAcct --resource-group $rg --name $dstContainer | Out-Null
 
-Write-Host "Storage accounts and containers created. Now: . ./00_config.ps1 (builds the SAS tokens)" -ForegroundColor Green
+Write-Host "Storage accounts and containers created. Next: ./02_stage_files.ps1 (each script builds its own SAS tokens)" -ForegroundColor Green

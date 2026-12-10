@@ -8,14 +8,14 @@ Update-DemoFirewall
 
 # 1. No open links anywhere (break them the same way 06 does). Only ask servers that actually hold the DB.
 foreach ($t in @(@{Sub = $SubB; Rg = $RgB; Srv = $SqlB }, @{Sub = $SubC; Rg = $RgC; Srv = $SqlC })) {
-    if (-not (az sql db list --subscription $t.Sub --resource-group $t.Rg --server $t.Srv --query "[?name=='$Db'].name" -o tsv 2>$null)) { continue }
+    if (-not (Test-DemoDb $t.Sub $t.Rg $t.Srv)) { continue }
     $l = Invoke-DemoSql $t.Srv $Db "SELECT COUNT(*) AS n FROM sys.dm_geo_replication_link_status"
     if ($l.n -gt 0) { throw "$($t.Srv) still has a geo link. Run ./06_break_link.ps1 first." }
 }
 
 # 2. Delete the secondary copies on B and C
 $toDelete = @(@{Sub = $SubB; Rg = $RgB; Srv = $SqlB }, @{Sub = $SubC; Rg = $RgC; Srv = $SqlC }) |
-    Where-Object { az sql db list --subscription $_.Sub --resource-group $_.Rg --server $_.Srv --query "[?name=='$Db'].name" -o tsv 2>$null }
+    Where-Object { Test-DemoDb $_.Sub $_.Rg $_.Srv }
 if ($toDelete) {
     Write-Host "About to DELETE the database copies (servers are kept):" -ForegroundColor Yellow
     $toDelete | ForEach-Object { Write-Host "  $($_.Srv)/$Db" }

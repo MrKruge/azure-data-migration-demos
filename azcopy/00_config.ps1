@@ -18,8 +18,10 @@ $azcopy = if (Test-Path "$PSScriptRoot/azcopy.exe") { "$PSScriptRoot/azcopy.exe"
 # Generate SAS tokens (valid 4 hours) once the accounts exist (01_create_storage.ps1 creates them).
 # This basic flow uses ACCOUNT-KEY SAS, the classic way. 09/11/12 use USER DELEGATION SAS (Entra-signed,
 # shared keys disabled), which is what you want in production.
-$haveAccounts = (az storage account list --resource-group $rg --query "length([?name=='$srcAcct' || name=='$dstAcct'])" -o tsv 2>$null) -eq '2'
-if (-not $haveAccounts) { Write-Host "Storage accounts not created yet: run 01_create_storage.ps1 (SAS skipped)." -ForegroundColor Yellow; return }
+# Check the group first: listing a missing group exits non-zero, which throws under $PSNativeCommandUseErrorActionPreference.
+$haveAccounts = (az group exists --name $rg) -eq 'true' -and
+  (az storage account list --resource-group $rg --query "length([?name=='$srcAcct' || name=='$dstAcct'])" -o tsv) -eq '2'
+if (-not $haveAccounts) { Write-Host "Basic-flow storage ($srcAcct, $dstAcct in $rg) not created yet: run 01_create_storage.ps1 (SAS skipped)." -ForegroundColor Yellow; return }
 $srcSAS = az storage account generate-sas `
   --account-name $srcAcct `
   --permissions rl `

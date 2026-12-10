@@ -15,9 +15,9 @@ Use-Sub $SubC
 az group create --name $RgC --location $Location --tags $Tags.Split(' ') | Out-Null
 if (-not (az sql server list --query "[?name=='$SqlC'].name" -o tsv)) {
     az sql server create --name $SqlC --resource-group $RgC --location $Location `
-      --admin-user $SqlAdmin --admin-password (Get-Plain $global:SqlAdminPassword) --minimal-tls-version 1.2 | Out-Null
+      --admin-user $SqlAdmin --admin-password (Get-SqlAdminPassword) --minimal-tls-version 1.2 | Out-Null
 } else { Write-Host "$SqlC already exists (kept from a previous run)" -ForegroundColor DarkGray }
-if (az sql db list --resource-group $RgC --server $SqlC --query "[?name=='$Db'].name" -o tsv) {
+if (Test-DemoDb $SubC $RgC $SqlC) {
     throw "$SqlC/$Db already exists, so a replica can't be created onto it. Run ./00_reset.ps1 first."
 }
 

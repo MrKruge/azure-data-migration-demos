@@ -58,10 +58,31 @@ if (-not $global:SqlAdminPassword -and $env:AZMIG_SQL_ADMIN_PASSWORD) {
 if (-not $global:GeoPassword -and $env:AZMIG_GEO_PASSWORD) {
     $global:GeoPassword = ConvertTo-SecureString $env:AZMIG_GEO_PASSWORD -AsPlainText -Force
 }
-if (-not $global:SqlAdminPassword) {
-    $global:SqlAdminPassword = Read-Host "SQL admin password for $SqlAdmin (servers A/B/C)" -AsSecureString
-}
 function Get-Plain([securestring]$s) { [System.Net.NetworkCredential]::new("", $s).Password }
+# Prompted only when a SQL script needs it, so the AzCopy flows never ask.
+# Whatever you type becomes the password: it is reset on every demo SQL server that already exists,
+# so you never have to remember the one from a previous session.
+function Get-SqlAdminPassword {
+    if (-not $global:SqlAdminPassword) {
+        $new = Read-Host "SQL admin password for $SqlAdmin (servers A/B/C; existing servers are reset to it)" -AsSecureString
+        try { Set-DemoSqlAdminPassword (Get-Plain $new) }
+        catch { throw "Could not set the SQL admin password (Azure needs 8+ chars from 3 of: upper, lower, digit, symbol): $_" }
+        $global:SqlAdminPassword = $new
+    }
+    Get-Plain $global:SqlAdminPassword
+}
+
+function Set-DemoSqlAdminPassword([string]$Password) {
+    foreach ($t in @(@{Sub = $SubA; Rg = $RgA; Srv = $SqlA }, @{Sub = $SubB; Rg = $RgB; Srv = $SqlB },
+                     @{Sub = $SubC; Rg = $RgC; Srv = $SqlC })) {
+        $exists = az sql server list --subscription $t.Sub --query "[?name=='$($t.Srv)'].name" -o tsv
+        if ($exists) {
+            Write-Host "  Setting $SqlAdmin password on $($t.Srv)..." -ForegroundColor DarkGray
+            az sql server update --subscription $t.Sub --resource-group $t.Rg --name $t.Srv `
+              --admin-password $Password | Out-Null
+        }
+    }
+}
 function Get-GeoPassword {
     if (-not $global:GeoPassword) {
         $global:GeoPassword = Read-Host "Password for the $GeoLogin login (cross-tenant only)" -AsSecureString
@@ -100,7 +121,7 @@ function Update-DemoFirewall {
 # the short unavailability window during a geo-failover.
 function Invoke-DemoSql {
     param([string]$Server, [string]$Database, [string]$Query,
-          [string]$User = $SqlAdmin, [string]$Password = (Get-Plain $global:SqlAdminPassword), [int]$Retries = 6)
+          [string]$User = $SqlAdmin, [string]$Password = (Get-SqlAdminPassword), [int]$Retries = 6)
     Import-Module SqlServer -ErrorAction Stop
     for ($i = 1; ; $i++) {
         try {
@@ -125,8 +146,16 @@ function Invoke-WithRetry([scriptblock]$Action, [string]$What, [int]$Tries = 20,
     }
 }
 
-# Geo-replication links of $Db on one server, as seen by ARM.
+# True if $Db exists on that server. Checks the server first: listing databases on a missing server or
+# resource group exits non-zero, which throws here ($PSNativeCommandUseErrorActionPreference; 2>$null doesn't help).
+function Test-DemoDb([string]$Sub, [string]$Rg, [string]$Srv) {
+    if (-not (az sql server list --subscription $Sub --query "[?name=='$Srv'].name" -o tsv)) { return $false }
+    [bool](az sql db list --subscription $Sub --resource-group $Rg --server $Srv --query "[?name=='$Db'].name" -o tsv)
+}
+
+# Geo-replication links of $Db on one server, as seen by ARM (none if the server or database doesn't exist).
 function Get-Links([string]$Sub, [string]$Rg, [string]$Srv) {
+    if (-not (Test-DemoDb $Sub $Rg $Srv)) { return }
     az sql db replica list-links --subscription $Sub --resource-group $Rg --server $Srv --name $Db `
       --query "[].{partnerServer:partnerServer, role:role, partnerRole:partnerRole}" -o json | ConvertFrom-Json
 }
